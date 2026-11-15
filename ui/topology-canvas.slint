@@ -1,389 +1,228 @@
-import { Button, CheckBox, LineEdit } from "std-widgets.slint";
-import { Bridge, DeviceView } from "bridge.slint";
+import { Button } from "std-widgets.slint";
+import { Bridge, WorkspaceKind, RelationshipKind } from "bridge.slint";
 import { Theme } from "theme.slint";
-import { MapKey } from "map-key.slint";
-import { ViewOptions } from "view-options.slint";
-import { JoinBlob } from "components/join-blob.slint";
-import { StickyNote } from "components/sticky-note.slint";
 import { MapNode } from "components/map-node.slint";
 import { BubbleGroup } from "components/bubble-group.slint";
+import { StickyNote } from "components/sticky-note.slint";
+import { WorkspaceControls } from "workspace-controls.slint";
+import { ConnectionSocket } from "components/connection-socket.slint";
 
-// The pannable, zoomable topology map. Pan and zoom are visual state and live here.
+// One canvas navigates projections of the same machines; the camera is restored per scope.
 export component TopologyCanvas inherits Rectangle {
-    // Where the view is heading; zoom and pan below glide towards these.
     property <float> target-zoom: 1;
     property <length> target-pan-x;
     property <length> target-pan-y;
-    // Zoom and pan glide together with the same timing, so the point under the cursor stays put.
-    property <bool> glide;
     property <float> zoom: target-zoom;
     property <length> pan-x: target-pan-x;
     property <length> pan-y: target-pan-y;
-    animate zoom, pan-x, pan-y {
-        duration: glide ? 160ms : 0ms;
-        easing: ease-out;
-    }
-    // Keep fitting the map to the view on resize until the user pans or zooms by hand.
+    property <bool> glide;
     property <bool> auto-fit: true;
-    property <string> bubble-name;
+    property <int> epoch: Bridge.workspace-epoch;
+    property <float> extent: Bridge.workspace-bounds.width + Bridge.workspace-bounds.height;
     property <length> grid: Theme.grid-spacing * zoom;
-
     background: Theme.background;
     clip: true;
+    animate zoom, pan-x, pan-y { duration: glide ? 160ms : 0ms; easing: ease-out; }
 
+    changed epoch => {
+        glide = false;
+        if Bridge.workspace-has-camera {
+            target-pan-x = Bridge.workspace-pan-x * 1px;
+            target-pan-y = Bridge.workspace-pan-y * 1px;
+            target-zoom = Bridge.workspace-zoom;
+            auto-fit = false;
+        } else { fit(false); }
+    }
     changed width => { if auto-fit { fit(false); } }
     changed height => { if auto-fit { fit(false); } }
-
+    changed extent => { if auto-fit { fit(false); } }
+    function remember() {
+        Bridge.remember-workspace-camera(target-pan-x / 1px, target-pan-y / 1px, target-zoom);
+    }
     function fit(animated: bool) {
-        let b = Bridge.bounds;
-        let margin = 24px;
-        let new-zoom = clamp(min((root.width - 2 * margin) / (b.width * 1px), (root.height - 2 * margin) / (b.height * 1px)), 0.25, 1.25);
+        let b = Bridge.workspace-bounds;
+        let margin = Theme.workspace-margin;
+        let available = root.height - controls.height - Theme.header-height;
+        let scale = clamp(min((root.width - 2 * margin) / (b.width * 1px), (available - 2 * margin) / (b.height * 1px)), 0.1, 1);
         glide = animated;
-        target-pan-x = (root.width - b.width * new-zoom * 1px) / 2 - b.x * new-zoom * 1px;
-        target-pan-y = (root.height - b.height * new-zoom * 1px) / 2 - b.y * new-zoom * 1px;
-        target-zoom = new-zoom;
+        target-pan-x = (root.width - b.width * scale * 1px) / 2 - b.x * scale * 1px;
+        target-pan-y = Theme.header-height + (available - b.height * scale * 1px) / 2 - b.y * scale * 1px;
+        target-zoom = scale;
         auto-fit = true;
     }
-
-    // Whether a card is drawn selected: when it is, or when its device is.
-    pure function is-selected(node: DeviceView) -> bool {
-        return Bridge.selected-card >= 0 ? node.card-id == Bridge.selected-card : node.id == Bridge.selected-id;
-    }
-
-    // Glides the map so the point (x, y), in map units, sits in the centre of the view.
     public function centre-on(x: float, y: float) {
-        glide = true;
-        target-pan-x = root.width / 2 - x * target-zoom * 1px;
-        target-pan-y = root.height / 2 - y * target-zoom * 1px;
-        auto-fit = false;
+        // The list supplies card-layout positions; open the selected machine instead.
+        if Bridge.selected-id >= 0 {
+            remember();
+            Bridge.open-workspace-device(Bridge.selected-id);
+        }
     }
-
-    // Zooms by `factor`, keeping the map point under (px, py) in place.
     function zoom-at(px: length, py: length, factor: float) {
-        let new-zoom = clamp(target-zoom * factor, 0.25, 3);
+        let scale = clamp(target-zoom * factor, 0.1, 3);
         glide = true;
-        target-pan-x = px - (px - target-pan-x) * new-zoom / target-zoom;
-        target-pan-y = py - (py - target-pan-y) * new-zoom / target-zoom;
-        target-zoom = new-zoom;
+        target-pan-x = px - (px - target-pan-x) * scale / target-zoom;
+        target-pan-y = py - (py - target-pan-y) * scale / target-zoom;
+        target-zoom = scale;
         auto-fit = false;
     }
-
-    // Subtle grid that moves with the map.
     for i in Math.ceil(root.width / grid) + 1: Rectangle {
         x: Math.mod(pan-x, grid) + i * grid - grid;
-        width: 1px;
-        background: Theme.grid;
+        width: 1px; background: Theme.grid;
     }
     for i in Math.ceil(root.height / grid) + 1: Rectangle {
         y: Math.mod(pan-y, grid) + i * grid - grid;
-        height: 1px;
-        background: Theme.grid;
+        height: 1px; background: Theme.grid;
     }
-
-    pan := TouchArea {
+    TouchArea {
         property <length> start-x;
         property <length> start-y;
         mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
         pointer-event(event) => {
-            if event.kind == PointerEventKind.down {
-                start-x = target-pan-x;
-                start-y = target-pan-y;
-            }
+            if event.kind == PointerEventKind.down { start-x = target-pan-x; start-y = target-pan-y; }
         }
         moved => {
-            // Dragging follows the pointer exactly; gliding here would feel like lag.
             glide = false;
             target-pan-x = start-x + self.mouse-x - self.pressed-x;
             target-pan-y = start-y + self.mouse-y - self.pressed-y;
             auto-fit = false;
         }
         scroll-event(event) => {
-            // A wheel notch arrives as 60px; touchpads send many small deltas, which zoom in
-            // proportion instead of each counting as a full step.
             zoom-at(self.mouse-x, self.mouse-y, Math.pow(1.15, event.delta-y / 60px));
             accept
         }
     }
-
-    // Cards dragged out of the lists behave as if dragged on the map: while held over it, the
-    // card follows the pointer (its icon centre, in map units) and previews the line it would
-    // join in reconnection mode. Taken off the map again, it goes back.
     drop := DropArea {
         function move-to(card: int, x: length, y: length) {
-            Bridge.move-card(card, (x - pan-x) / zoom / 1px, (y - pan-y) / zoom / 1px);
             auto-fit = false;
+            Bridge.move-workspace-card(card, (x - pan-x) / zoom / 1px, (y - pan-y) / zoom / 1px);
         }
         can-drop(event) => {
             let card = Bridge.transfer-card(event.data);
-            if card < 0 {
-                return DragAction.none;
-            }
+            if card < 0 { return DragAction.none; }
             self.move-to(card, event.position.x, event.position.y);
             return DragAction.move;
         }
         dropped(event) => {
             self.move-to(Bridge.transfer-card(event.data), event.position.x, event.position.y);
-            Bridge.drop-card();
+            Bridge.finish-workspace-move();
             return event.proposed-action;
         }
-        changed has-drag => {
-            if !self.has-drag {
-                Bridge.cancel-drag();
-            }
-        }
+        changed has-drag => { if !self.has-drag { Bridge.cancel-workspace-move(); } }
     }
-
-    // The map itself, laid out in map units and scaled as one picture: panning and zooming only
-    // move this one element, so nothing inside is laid out or redrawn from scratch.
     Rectangle {
-        x: pan-x + Bridge.bounds.x * zoom * 1px;
-        y: pan-y + Bridge.bounds.y * zoom * 1px;
-        width: Bridge.bounds.width * 1px;
-        height: Bridge.bounds.height * 1px;
+        x: pan-x + Bridge.workspace-bounds.x * zoom * 1px;
+        y: pan-y + Bridge.workspace-bounds.y * zoom * 1px;
+        width: Bridge.workspace-bounds.width * 1px;
+        height: Bridge.workspace-bounds.height * 1px;
         transform-origin: { x: 0, y: 0 };
         transform-scale: zoom;
-
-        for bubble in Bridge.bubbles: BubbleGroup {
-            bubble: bubble;
-            x: (bubble.x - Bridge.bounds.x) * 1px;
-            y: (bubble.y - Bridge.bounds.y) * 1px;
-        }
-
-        // Layer 2 membership is a coloured region, separate from cable and virtual links.
-        for segment in Bridge.segments: Rectangle {
-            visible: segment.shown;
-            x: (segment.x - Bridge.bounds.x) * 1px;
-            y: (segment.y - Bridge.bounds.y) * 1px;
-            width: segment.width * 1px;
-            height: segment.height * 1px;
-            background: Theme.group-colour(segment.colour, Theme.accent).with-alpha(0.10);
-            border-color: Theme.group-colour(segment.colour, Theme.accent).with-alpha(0.55);
-            border-width: 2px / zoom;
-            border-radius: Theme.radius;
+        if !Bridge.workspace-overview: Rectangle {
+            x: (Bridge.workspace-container.x - Bridge.workspace-bounds.x) * 1px;
+            y: (Bridge.workspace-container.y - Bridge.workspace-bounds.y - Theme.workspace-header / 1px) * 1px;
+            width: Bridge.workspace-container.width * 1px;
+            height: Bridge.workspace-container.height * 1px + Theme.workspace-header;
+            border-radius: Theme.workspace-bubble-radius;
+            background: Theme.accent-soft.with-alpha(0.4);
+            border-color: Theme.accent.with-alpha(0.4);
+            border-width: Theme.line-width-thick;
             Text {
-                x: Theme.space-s;
-                y: Theme.space-xs;
-                text: segment.vlan == ""
-                    ? segment.name
-                    : @tr("map.segment-vlan", segment.name, segment.vlan);
-                font-size: Theme.font-small;
-                font-weight: 700;
-                color: Theme.group-colour(segment.colour, Theme.text);
-            }
-            if segment.subnet != "": Text {
-                x: Theme.space-s;
-                y: Theme.space-xs + 16px;
-                text: segment.subnet;
-                font-size: Theme.font-small;
-                color: Theme.text-muted;
+                x: Theme.space-l; y: Theme.space-l;
+                width: parent.width - 2 * Theme.space-l;
+                text: @tr("workspace.interior", Bridge.workspace-title);
+                color: Theme.accent; font-size: Theme.font-title; font-weight: 700;
+                overflow: elide;
             }
         }
-
-        // Connection lines: one path per colour and style.
-        for set in Bridge.lines: Path {
-            width: parent.width;
-            height: parent.height;
-            viewbox-x: Bridge.bounds.x;
-            viewbox-y: Bridge.bounds.y;
-            viewbox-width: Bridge.bounds.width;
-            viewbox-height: Bridge.bounds.height;
-            commands: set.commands;
-            opacity: set.inferred ? Theme.inferred-opacity : 1;
-            stroke: set.selected ? Theme.accent : Theme.group-colour(set.colour, Theme.line);
-            // Keep lines thin on screen at any zoom.
-            stroke-width: (set.thick ? Theme.line-width-thick : Theme.line-width) / zoom;
+        if Bridge.workspace-overview: Rectangle {
+            for bubble in Bridge.bubbles: BubbleGroup {
+                bubble: bubble;
+                x: (bubble.x - Bridge.workspace-bounds.x) * 1px;
+                y: (bubble.y - Bridge.workspace-bounds.y) * 1px;
+                entering => { root.remember(); }
+            }
         }
-
-        // Root circles at the foot of each trunk, drawn like the card's lines.
-        for device[i] in Bridge.nodes: Rectangle {
-            visible: Bridge.places[i].has-root;
-            x: (Bridge.places[i].x - Bridge.bounds.x) * 1px - self.width / 2;
-            y: (Bridge.places[i].root-y - Bridge.bounds.y) * 1px - self.height / 2;
-            width: Theme.root-size;
-            height: self.width;
-            border-radius: self.width / 2;
-            background: Theme.background;
-            border-width: Theme.line-width / zoom;
-            border-color: root.is-selected(device) ? Theme.accent : Theme.group-colour(device.colour, Theme.line);
-            opacity: device.dimmed ? 0.3 : 1;
+        for wire in Bridge.workspace-wires: Path {
+            width: parent.width; height: parent.height;
+            viewbox-x: Bridge.workspace-bounds.x; viewbox-y: Bridge.workspace-bounds.y;
+            viewbox-width: Bridge.workspace-bounds.width; viewbox-height: Bridge.workspace-bounds.height;
+            commands: wire.commands;
+            stroke: wire.selected ? Theme.accent : Theme.group-colour(wire.colour, Theme.workspace-wire-colour(wire.relationship));
+            stroke-width: (wire.thick ? Theme.line-width-thick : Theme.line-width) / zoom;
+            opacity: wire.inferred ? Theme.inferred-opacity : 1;
         }
-
-        if Bridge.strand.commands != "": Path {
-            width: parent.width;
-            height: parent.height;
-            viewbox-x: Bridge.bounds.x;
-            viewbox-y: Bridge.bounds.y;
-            viewbox-width: Bridge.bounds.width;
-            viewbox-height: Bridge.bounds.height;
-            commands: Bridge.strand.commands;
-            stroke: Theme.accent;
-            stroke-width: (Theme.strand-width + (Theme.line-width - Theme.strand-width) * Bridge.strand.pull) / zoom;
+        for wire in Bridge.workspace-wires: Text {
+            visible: zoom >= 0.65 && wire.selected;
+            x: (wire.x - Bridge.workspace-bounds.x) * 1px;
+            y: (wire.y - Bridge.workspace-bounds.y) * 1px;
+            text: wire.label;
+            font-size: Theme.font-small; color: Theme.accent;
         }
-
-        JoinBlob {
-            strand: Bridge.strand;
-            origin-x: Bridge.bounds.x;
-            origin-y: Bridge.bounds.y;
-        }
-
-        // Positions come from Bridge.places, so moving a node leaves its labels untouched.
-        for device[i] in Bridge.nodes: MapNode {
-            device: device;
-            zoom: zoom;
-            selected: root.is-selected(device);
-            x: (Bridge.places[i].x - Bridge.bounds.x) * 1px - self.width / 2;
-            y: (Bridge.places[i].y - Bridge.bounds.y) * 1px - (self.icon-size + 14px) / 2;
-            clicked => { Bridge.select-map-card(device.card-id); }
-            // The pointer offset arrives already in map units, as the node sits inside the scale.
-            dragged(dx, dy) => {
-                Bridge.move-card(device.card-id, Bridge.places[i].x + dx / 1px, Bridge.places[i].y + dy / 1px);
+        for node in Bridge.workspace-panels: MapNode {
+            node: node;
+            wire-kind: controls.wire-kind;
+            edit-wires: controls.edit-wires;
+            x: (node.x - Bridge.workspace-bounds.x) * 1px;
+            y: (node.y - Bridge.workspace-bounds.y) * 1px;
+            enter => { root.remember(); Bridge.open-workspace-device(node.device); }
+            moved(dx, dy) => {
                 auto-fit = false;
+                Bridge.move-workspace-node(node.kind, node.card >= 0 ? node.card : node.device,
+                    node.x + dx / 1px, node.y + dy / 1px);
             }
-            released => { Bridge.drop-card(); }
-            cancelled => { Bridge.cancel-drag(); }
+            finished => { Bridge.finish-workspace-move(); }
+            cancelled => { Bridge.cancel-workspace-move(); }
+        }
+        for port in Bridge.workspace-boundaries: ConnectionSocket {
+            x: (port.x - Bridge.workspace-bounds.x) * 1px - self.width / 2;
+            y: (port.y - Bridge.workspace-bounds.y) * 1px - self.height / 2;
+            name: port.name;
+            pending: port.pending;
+            activated => {
+                if controls.edit-wires { Bridge.workspace-socket(port.card, controls.wire-kind); }
+                else { Bridge.select-map-card(port.card); }
+            }
         }
     }
-
-    // Notes share the map transform while remaining independent of the network layout.
     for note in Bridge.map-notes: StickyNote {
         note: note;
-        x: pan-x + note.x * zoom * 1px;
-        y: pan-y + note.y * zoom * 1px;
-        transform-origin: { x: 0, y: 0 };
-        transform-scale: zoom;
-        moved(x, y) => {
-            Bridge.move-map-note(note.id, x, y);
-            auto-fit = false;
+        x: pan-x + note.x * zoom * 1px; y: pan-y + note.y * zoom * 1px;
+        transform-origin: { x: 0, y: 0 }; transform-scale: zoom;
+        moved(x, y) => { auto-fit = false; Bridge.move-map-note(note.id, x, y); }
+    }
+    if Bridge.workspace-panels.length == 0: Text {
+        text: Bridge.workspace-overview ? @tr("map.empty") : @tr("workspace.empty");
+        color: Theme.text-muted; font-size: Theme.font-body;
+        horizontal-alignment: center; vertical-alignment: center;
+    }
+    Rectangle {
+        height: Theme.header-height;
+        x: 0px; y: 0px; width: root.width;
+        background: Theme.surface;
+        HorizontalLayout {
+            padding: Theme.space-s; spacing: Theme.space-xs;
+            for crumb[i] in Bridge.workspace-path: Button {
+                text: crumb.overview ? @tr("workspace.overview") : crumb.name;
+                enabled: i < Bridge.workspace-path.length - 1;
+                clicked => { root.remember(); Bridge.workspace-back(i); }
+            }
+            Rectangle { horizontal-stretch: 1; }
         }
     }
-
-    // An empty map points to the two ways of filling it.
-    if Bridge.nodes.length == 0 && Bridge.map-notes.length == 0: Text {
-        text: @tr("map.empty");
-        font-size: Theme.font-body;
-        color: Theme.text-muted;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        wrap: word-wrap;
-    }
-
-    // While a card or device from the lists is held over the map.
-    if drop.has-drag: Rectangle {
-        border-width: 2px;
-        border-color: Theme.accent;
-    }
-
-    // The key: each group and its lines.
-    MapKey {
-        x: Theme.space-l;
-        y: root.height - self.height - Theme.space-l;
-    }
-
-    // What the devices are labelled with.
-    ViewOptions {
-        x: root.width - self.width - Theme.space-l;
-        y: Theme.space-l;
-    }
-
-    // Zoom and layout controls.
-    Rectangle {
-        x: Theme.space-l;
-        y: Theme.space-l;
-        width: controls.preferred-width;
-        height: controls.preferred-height;
-        background: Theme.surface;
-        border-color: Theme.border;
-        border-width: 1px;
-        border-radius: Theme.radius;
-
-        controls := VerticalLayout {
-            padding: Theme.space-xs;
-            spacing: Theme.space-xs;
-            Button {
-                icon: @image-url("icons/plus.svg");
-                colorize-icon: true;
-                accessible-label: @tr("map.zoom-in");
-                clicked => { zoom-at(root.width / 2, root.height / 2, 1.25); }
-            }
-            Text {
-                text: @tr("map.zoom-percent", Math.round(target-zoom * 100));
-                font-size: Theme.font-small;
-                color: Theme.text-muted;
-                horizontal-alignment: center;
-            }
-            Button {
-                icon: @image-url("icons/minus.svg");
-                colorize-icon: true;
-                accessible-label: @tr("map.zoom-out");
-                clicked => { zoom-at(root.width / 2, root.height / 2, 1 / 1.25); }
-            }
-            Rectangle { height: 1px; background: Theme.border; }
-            Button {
-                icon: @image-url("icons/fit.svg");
-                colorize-icon: true;
-                accessible-label: @tr("map.fit");
-                clicked => { fit(true); }
-            }
-            Rectangle { height: 1px; background: Theme.border; }
-            CheckBox {
-                text: @tr("map.reconnect");
-                checked: Bridge.reconnect-cards;
-                toggled => { Bridge.set-reconnect-cards(self.checked); }
-            }
-            Button {
-                text: @tr("map.arrange");
-                enabled: Bridge.nodes.length > 0;
-                clicked => { Bridge.arrange-automatically(); }
-            }
-            Button {
-                text: @tr("auto-map.button");
-                enabled: Bridge.nodes.length > 0;
-                clicked => { Bridge.preview-auto-map(); }
-            }
-            Button {
-                text: @tr("map-note.add");
-                clicked => {
-                    // Start at a readable size even when the topology is zoomed far out.
-                    if target-zoom < 1 {
-                        zoom-at(root.width / 2, root.height / 2, 1 / target-zoom);
-                    }
-                    auto-fit = false;
-                    Bridge.add-map-note((root.width / 2 - target-pan-x) / target-zoom / 1px,
-                        (root.height / 2 - target-pan-y) / target-zoom / 1px);
-                }
-            }
-            LineEdit {
-                placeholder-text: @tr("bubble.new-name");
-                accessible-label: @tr("bubble.new-name");
-                text <=> root.bubble-name;
-            }
-            Button {
-                text: @tr("bubble.add");
-                enabled: root.bubble-name != "";
-                clicked => {
-                    // Fit the initial frame beside the controls, with its move grip exposed.
-                    let margin = Theme.space-l;
-                    let new-zoom = clamp(min(
-                        (root.width - controls.preferred-width - 3 * margin) / (Bridge.bubble-default-width * 1px),
-                        (root.height - 2 * margin) / (Bridge.bubble-default-height * 1px)), 0.25, 1);
-                    zoom-at(root.width / 2, root.height / 2, new-zoom / target-zoom);
-                    auto-fit = false;
-                    let centre-x = controls.preferred-width + 2 * margin + Bridge.bubble-default-width * new-zoom * 1px / 2;
-                    Bridge.add-bubble(root.bubble-name,
-                        (centre-x - target-pan-x) / target-zoom / 1px,
-                        (root.height / 2 - target-pan-y) / target-zoom / 1px);
-                    root.bubble-name = "";
-                }
-            }
-            if Bridge.can-undo-auto-map: Button {
-                text: @tr("auto-map.undo");
-                clicked => { Bridge.undo-auto-map(); }
-            }
-            Button {
-                text: @tr("map.undo-edit");
-                enabled: Bridge.can-undo-map-edit;
-                clicked => { Bridge.undo-map-edit(); }
-            }
+    controls := WorkspaceControls {
+        y: root.height - self.height;
+        width: root.width;
+        zoom: root.target-zoom;
+        zoomed(factor) => { root.zoom-at(root.width / 2, root.height / 2, factor); }
+        fitted => { root.fit(true); }
+        note-added => {
+            auto-fit = false;
+            Bridge.add-map-note((root.width / 2 - target-pan-x) / target-zoom / 1px,
+                (root.height / 2 - target-pan-y) / target-zoom / 1px);
+        }
+        bubble-added(name) => {
+            Bridge.add-bubble(name, (root.width / 2 - target-pan-x) / target-zoom / 1px,
+                (root.height / 2 - target-pan-y) / target-zoom / 1px);
+            root.fit(true);
         }
     }
 }

@@ -1,0 +1,74 @@
+import { Button, CheckBox, ComboBox, LineEdit } from "std-widgets.slint";
+import { Bridge } from "bridge.slint";
+import { Theme } from "theme.slint";
+import { Labels } from "labels.slint";
+import { ViewOptions } from "view-options.slint";
+
+export component WorkspaceControls inherits Rectangle {
+    in property <float> zoom;
+    out property <bool> edit-wires;
+    out property <int> wire-kind: relationship.current-index;
+    callback zoomed(float);
+    callback fitted;
+    callback note-added;
+    callback bubble-added(string);
+    height: layout.preferred-height;
+    background: Theme.surface;
+    layout := VerticalLayout {
+        padding: Theme.space-s; spacing: Theme.space-xs;
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+            Button { icon: @image-url("icons/minus.svg"); colorize-icon: true; accessible-label: @tr("map.zoom-out"); clicked => { root.zoomed(0.8); } }
+            Text { text: @tr("map.zoom-percent", Math.round(root.zoom * 100)); color: Theme.text-muted; vertical-alignment: center; }
+            Button { icon: @image-url("icons/plus.svg"); colorize-icon: true; accessible-label: @tr("map.zoom-in"); clicked => { root.zoomed(1.25); } }
+            Button { icon: @image-url("icons/fit.svg"); colorize-icon: true; accessible-label: @tr("map.fit"); clicked => { root.fitted(); } }
+            Button { text: @tr("map.arrange"); clicked => { Bridge.arrange-workspace(); root.fitted(); } }
+            Button { text: @tr("map.undo-edit"); enabled: Bridge.can-undo-map-edit; clicked => { Bridge.undo-map-edit(); } }
+            ViewOptions { }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-xs;
+            CheckBox {
+                text: @tr("workspace.edit-wires");
+                checked <=> root.edit-wires;
+                toggled => { Bridge.cancel-workspace-wire(); }
+            }
+            relationship := ComboBox {
+                visible: root.edit-wires;
+                model: [@tr("relationship.physical"), @tr("relationship.virtual"), @tr("relationship.bridge"), @tr("relationship.routed")];
+                accessible-label: @tr("workspace.wire-kind");
+                selected => { Bridge.cancel-workspace-wire(); }
+            }
+            Button { text: @tr("map-note.add"); enabled: Bridge.workspace-can-note; clicked => { root.note-added(); } }
+            Button { text: @tr("bubble.add"); enabled: Bridge.workspace-overview; clicked => { group-popup.show(); } }
+            Button { text: @tr("auto-map.button"); clicked => { Bridge.preview-auto-map(); } }
+            if Bridge.can-undo-auto-map: Button {
+                text: @tr("auto-map.undo"); clicked => { Bridge.undo-auto-map(); }
+            }
+        }
+        if Bridge.workspace-wiring || root.edit-wires: HorizontalLayout {
+            Text {
+                text: Bridge.workspace-rejected ? @tr("workspace.invalid-wire") : Bridge.workspace-wiring ? @tr("workspace.choose-target") : @tr("workspace.choose-source");
+                color: Bridge.workspace-rejected ? Theme.warning : Theme.text-muted;
+                wrap: word-wrap;
+            }
+            Button { text: @tr("workspace.cancel-wire"); clicked => { Bridge.cancel-workspace-wire(); root.edit-wires = false; } }
+        }
+    }
+    group-popup := PopupWindow {
+        y: -self.height;
+        width: Theme.details-width;
+        Rectangle {
+            background: Theme.surface;
+            border-width: Theme.line-width; border-color: Theme.border;
+            VerticalLayout {
+                padding: Theme.space-m; spacing: Theme.space-s;
+                name := LineEdit { placeholder-text: @tr("bubble.new-name"); accessible-label: @tr("bubble.new-name"); }
+                Button {
+                    text: @tr("bubble.add"); enabled: name.text != "";
+                    clicked => { root.bubble-added(name.text); name.text = ""; group-popup.close(); }
+                }
+            }
+        }
+    }
+}

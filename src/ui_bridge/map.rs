@@ -3,7 +3,7 @@
 //! lines in [`lines`] and the springy motion in [`motion`].
 
 mod drag;
-mod lines;
+pub(super) mod lines;
 mod motion;
 #[cfg(test)]
 mod placement;
@@ -129,7 +129,6 @@ impl AppState {
     fn lay_out(&mut self) {
         self.arrangement.retain(&self.network);
         self.positions = tree_layout(&self.network, &self.arrangement);
-        self.arrangement.fit_bubbles(&self.network, &self.positions);
     }
 
     /// Lays the map out again at rest: it is out of sight on the edit page, where the network

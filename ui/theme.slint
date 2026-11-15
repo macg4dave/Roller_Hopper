@@ -1,7 +1,14 @@
 // Design tokens. Every colour and size used by the UI comes from here.
 import { GroupColour } from "bridge.slint";
+import { RelationshipKind } from "bridge.slint";
 
 export global Theme {
+    public pure function workspace-wire-colour(kind: RelationshipKind) -> color {
+        if kind == RelationshipKind.virtual-peer { return group-colour(GroupColour.purple, line); }
+        if kind == RelationshipKind.bridge-member { return group-colour(GroupColour.green, line); }
+        if kind == RelationshipKind.routed { return group-colour(GroupColour.orange, line); }
+        return line;
+    }
     // A group's colour, strong enough for line art on white; `otherwise` when it has none.
     public pure function group-colour(colour: GroupColour, otherwise: color) -> color {
         if colour == GroupColour.red { return #c42b1c; }
@@ -116,4 +123,9 @@ export global Theme {
     out property <length> map-card-badge: 20px;
     out property <length> map-label-width: 130px;
     out property <length> grid-spacing: 32px;
+    out property <length> workspace-header: 76px;
+    out property <length> workspace-port: 30px;
+    out property <length> workspace-socket: 12px;
+    out property <length> workspace-margin: 48px;
+    out property <length> workspace-bubble-radius: 48px;
 }

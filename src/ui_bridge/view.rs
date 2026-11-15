@@ -4,7 +4,7 @@
 //! part (see [`super::map::push`]); the network cards' views are built in [`cards`], and the
 //! discovery page's in [`discovery`].
 
-mod cards;
+pub(super) mod cards;
 mod discovery;
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -25,9 +25,6 @@ pub(super) fn push(ui: &AppWindow, state: &AppState) {
         labels: &labels,
     };
 
-    if let Some(model) = sync(&bridge.get_nodes(), views.nodes()) {
-        bridge.set_nodes(model);
-    }
     map::push(&bridge, state);
     super::notes::push(&bridge, state);
     super::bubbles::push(&bridge, &labels, state);
@@ -47,6 +44,7 @@ pub(super) fn push(ui: &AppWindow, state: &AppState) {
     push_card(&bridge, &labels, state);
     push_move_question(&bridge, &labels, state);
     super::project::push(&bridge, state);
+    super::workspace::push(&bridge, &labels, state);
 }
 
 fn push_auto_map(bridge: &Bridge<'_>, state: &AppState) {
@@ -114,21 +112,6 @@ impl Views<'_> {
             .iter()
             .map(|card| cards::card_row(icons, &self.view(device, Some(card.id)), device, card));
         rows.collect()
-    }
-
-    /// The map's nodes, one per card in the order of [`crate::model::Network::nodes`], faded
-    /// where the search hides their device.
-    fn nodes(&self) -> Vec<ui::DeviceView> {
-        let state = self.state;
-        let nodes = state.network.devices().iter().flat_map(|device| {
-            let shown = device.matches(&state.query);
-            let rows = self.card_rows(device).into_iter();
-            rows.map(move |row| ui::DeviceView {
-                dimmed: !shown,
-                ..row
-            })
-        });
-        nodes.collect()
     }
 
     /// Each of `devices` as the head of its group, followed by its network cards unless the

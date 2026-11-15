@@ -1,6 +1,6 @@
 {
   "format": "rhopper",
-  "version": 2,
+  "version": 7,
   "project": {
     "network": {
       "devices": [
@@ -115,6 +115,9 @@
         {"id":8,"name":{"standard":"Security","renamed":null},"colour":"Red","line_style":"Zigzag"}, {"id":9,"name":{"standard":"SmartHome","renamed":null},"colour":"Orange","line_style":"Zigzag"}
       ], "next_id": 10}
     },
-    "arrangement": {"tiers": {}}
+    "arrangement": {"tiers": {}, "bubbles": [
+      {"group":4,"origin":{"x":0.0,"y":0.0},"size":{"x":520.0,"y":640.0},"members":[1]},
+      {"group":1,"origin":{"x":700.0,"y":0.0},"size":{"x":520.0,"y":640.0},"members":[20]}
+    ]}
   }
 }

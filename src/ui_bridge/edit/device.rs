@@ -66,6 +66,7 @@ impl AppState {
         if let Some(id) = self.selected_device() {
             self.selected = None;
             self.network.remove_device(id);
+            self.notes.detach(id);
             self.lay_out_at_rest();
         }
     }
@@ -149,12 +150,20 @@ mod tests {
     #[test]
     fn forgetting_clears_the_selection_and_the_places_of_the_device() {
         let mut state = AppState::with_selected(19);
+        state.notes.add(10, 20);
+        let note_id = state.notes.iter().next().unwrap().id;
+        state.notes.edit(note_id, "Keep this annotation");
+        state.notes.link(note_id, Some(DeviceId(19)));
         state.forget_selected();
         assert_eq!(state.selected, None);
         assert!(state.network.device(DeviceId(19)).is_none());
         assert!(!state.positions.contains_key(&CardId(19)));
         assert!(state.network.device(DeviceId(24)).is_some());
         assert!(!state.positions.contains_key(&CardId(100)), "its lab card");
+        let note = state.notes.iter().next().unwrap();
+        assert_eq!(note.device, None);
+        assert_eq!(note.text, "Keep this annotation");
+        assert!(state.notes.links_valid(&state.network));
     }
 
     #[test]

@@ -1,0 +1,23 @@
+import { Theme } from "../theme.slint";
+
+// One canonical interface can appear on a panel and at its containing workspace boundary.
+export component ConnectionSocket inherits Rectangle {
+    in property <string> name;
+    in property <bool> pending;
+    callback activated;
+    width: Theme.workspace-socket;
+    height: self.width;
+    border-radius: self.width / 2;
+    background: pending ? Theme.accent : Theme.surface;
+    border-color: Theme.accent;
+    border-width: Theme.line-width-thick;
+    TouchArea {
+        x: -Theme.space-xs; y: -Theme.space-xs;
+        width: parent.width + 2 * Theme.space-xs;
+        height: parent.height + 2 * Theme.space-xs;
+        accessible-role: button;
+        accessible-label: @tr("workspace.socket", root.name);
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.activated(); }
+    }
+}

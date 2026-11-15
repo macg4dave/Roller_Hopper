@@ -417,6 +417,8 @@ export struct LogView {
 export struct MapNote {
     id: int,
     text: string,
+    device-id: int,
+    device-name: string,
     x: int,
     y: int,
     width: int,
@@ -436,7 +438,75 @@ export struct BubbleView {
     can-leave: bool,
 }
 
+export enum WorkspaceKind { machine, interface, exterior }
+export struct WorkspacePort {
+    card: int,
+    name: string,
+    address: string,
+    segment: string,
+    mac: string,
+    kind: InterfaceKind,
+    pending: bool,
+}
+export struct WorkspacePanel {
+    device: int,
+    card: int,
+    kind: WorkspaceKind,
+    name: string,
+    detail: string,
+    hostname: string,
+    icon: image,
+    colour: GroupColour,
+    selected: bool,
+    dimmed: bool,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    ports: [WorkspacePort],
+}
+export struct WorkspaceWire {
+    commands: string,
+    relationship: RelationshipKind,
+    inferred: bool,
+    selected: bool,
+    thick: bool,
+    colour: GroupColour,
+    label: string,
+    x: float,
+    y: float,
+}
+export struct WorkspaceCrumb { name: string, overview: bool }
+export struct WorkspaceBoundary { card: int, name: string, x: float, y: float, pending: bool }
+
 export global Bridge {
+    in property <[WorkspacePanel]> workspace-panels;
+    in property <[WorkspaceWire]> workspace-wires;
+    in property <[WorkspaceBoundary]> workspace-boundaries;
+    in property <[WorkspaceCrumb]> workspace-path;
+    in property <MapBounds> workspace-bounds;
+    in property <MapBounds> workspace-container;
+    in property <string> workspace-title;
+    in property <int> workspace-epoch;
+    in property <bool> workspace-overview: true;
+    in property <bool> workspace-has-camera;
+    in property <float> workspace-pan-x;
+    in property <float> workspace-pan-y;
+    in property <float> workspace-zoom: 1;
+    in property <bool> workspace-wiring;
+    in property <bool> workspace-rejected;
+    in property <bool> workspace-can-note: true;
+    callback open-workspace-device(int);
+    callback enter-bubble(int);
+    callback workspace-back(int);
+    callback remember-workspace-camera(float, float, float);
+    callback move-workspace-node(WorkspaceKind, int, float, float);
+    callback move-workspace-card(int, float, float);
+    callback finish-workspace-move();
+    callback cancel-workspace-move();
+    callback arrange-workspace();
+    callback workspace-socket(int, int);
+    callback cancel-workspace-wire();
     in property <float> bubble-default-width;
     in property <float> bubble-default-height;
     in property <[BubbleView]> bubbles;
@@ -453,6 +523,7 @@ export global Bridge {
     callback move-map-note(int, int, int);
     callback delete-map-note(int);
     callback colour-map-note(int);
+    callback link-map-note(int, bool);
     // The project file's name, empty until the project is saved; and whether it has changes
     // not saved yet.
     in property <string> project-name;

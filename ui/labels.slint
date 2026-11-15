@@ -2,7 +2,17 @@
 // message key, and the text for each language (English included) is in translations/.
 import { AiImportPhase, DeviceKind, DiscoveryMethod, DiscoveryPhase, DiscoveryView, FoundDecision, FoundFinding, GroupColour, InstallOutcome, InterfaceKind, InterfaceState, LogEvent, LogView, MembershipMode, OsClueKind, OsClueView, OsFamily, RelationshipKind, RoleKind, StandardGroup, TargetError } from "bridge.slint";
 
+import { WorkspaceKind } from "bridge.slint";
+
 export global Labels {
+    public pure function workspace-kind(kind: WorkspaceKind) -> string {
+        if kind == WorkspaceKind.machine { return @tr("workspace.machine"); }
+        if kind == WorkspaceKind.interface { return @tr("workspace.interface"); }
+        return @tr("workspace.exterior");
+    }
+    public pure function workspace-segment(name: string, vlan: string) -> string {
+        return vlan == "" ? name : @tr("map.segment-vlan", name, vlan);
+    }
     // False when no bundled language matched the system locale, so keys would show as-is.
     public pure function has-language() -> bool {
         return @tr("app.title") != "app.title";

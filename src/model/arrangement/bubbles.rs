@@ -86,6 +86,35 @@ impl Bubble {
 }
 
 impl Arrangement {
+    /// Node panels are larger than the old card icons. Keep their complete bodies inside the
+    /// same saved bubble and freeze member positions before expanding its origin.
+    pub(crate) fn fit_workspace_bubbles(&mut self, network: &Network) {
+        let scene = network.workspace_scene(crate::model::Scope::Overview, self);
+        for bubble in &mut self.bubbles {
+            let members: Vec<_> = scene
+                .nodes
+                .iter()
+                .filter(|node| bubble.members.contains(&node.device))
+                .collect();
+            let mut right = bubble.origin.x + bubble.size.x;
+            let mut bottom = bubble.origin.y + bubble.size.y;
+            for node in &members {
+                bubble.origin.x = bubble.origin.x.min(node.position.x - 40.0);
+                bubble.origin.y = bubble.origin.y.min(node.position.y - 140.0);
+                right = right.max(node.position.x + crate::model::WorkspaceNode::WIDTH + 40.0);
+                bottom = bottom.max(node.position.y + node.height() + 40.0);
+            }
+            bubble.size = Point {
+                x: right - bubble.origin.x,
+                y: bottom - bubble.origin.y,
+            };
+            for node in members {
+                self.workspace
+                    .place(crate::model::Scope::Overview, node.key, node.position);
+            }
+        }
+    }
+
     pub(crate) fn bubbles(&self) -> &[Bubble] {
         &self.bubbles
     }
@@ -243,13 +272,7 @@ impl Arrangement {
         self.save_positions(positions);
     }
 
-    pub(crate) fn resize_bubble(
-        &mut self,
-        network: &Network,
-        positions: &Positions,
-        group: GroupId,
-        size: Point,
-    ) {
+    pub(crate) fn resize_bubble(&mut self, network: &Network, group: GroupId, size: Point) {
         let Some(bubble) = self.bubbles.iter_mut().find(|b| b.group == group) else {
             return;
         };
@@ -258,10 +281,10 @@ impl Arrangement {
             x: size.x.max(MIN_WIDTH),
             y: size.y.max(MIN_HEIGHT),
         };
-        bubble.fit(network, positions);
         if !size.x.is_finite() || !size.y.is_finite() || !bubble.valid() {
             *bubble = previous;
         }
+        self.fit_workspace_bubbles(network);
     }
 
     /// Automatic layout leaves explicitly grouped devices and their frames in place.

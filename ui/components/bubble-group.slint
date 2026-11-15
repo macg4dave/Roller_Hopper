@@ -7,9 +7,10 @@ import { ColourPicker } from "colour-picker.slint";
 // Header and resize grip catch input; the interior leaves cards and panning accessible.
 export component BubbleGroup inherits Rectangle {
     in property <BubbleView> bubble;
+    callback entering;
     width: bubble.width * 1px;
     height: bubble.height * 1px;
-    border-radius: Theme.panel-radius;
+    border-radius: Theme.workspace-bubble-radius;
     border-width: Theme.line-width;
     border-color: Theme.group-colour(bubble.colour, Theme.accent).with-alpha(0.55);
     background: Theme.group-colour(bubble.colour, Theme.accent).with-alpha(0.05);
@@ -61,6 +62,10 @@ export component BubbleGroup inherits Rectangle {
         }
         HorizontalLayout {
             spacing: Theme.space-s;
+            Button {
+                text: @tr("workspace.enter-bubble");
+                clicked => { root.entering(); Bridge.enter-bubble(bubble.group-index); }
+            }
             Button {
                 text: @tr("bubble.join");
                 enabled: bubble.can-join;

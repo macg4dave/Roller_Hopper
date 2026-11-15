@@ -16,7 +16,7 @@ use crate::model::{Arrangement, Device, Network, Notes};
 /// Marks a file as a project, whatever it is called.
 const FORMAT: &str = "rhopper";
 /// The version this build writes. Older ones would be migrated here; newer ones are refused.
-const VERSION: u32 = 5;
+const VERSION: u32 = 7;
 /// What every project file's name ends with.
 pub(crate) const EXTENSION: &str = "rhopper.json";
 
@@ -111,6 +111,9 @@ fn parse(bytes: &[u8]) -> Result<Project, OpenError> {
     // Which check failed is for the tests (see `Network::checked`); the user is told the file
     // is damaged either way.
     let network = network.checked().map_err(|_| OpenError::Damaged)?;
+    if !notes.links_valid(&network) {
+        return Err(OpenError::Damaged);
+    }
     arrangement.retain(&network);
     Ok(Project {
         network,
@@ -181,6 +184,9 @@ pub(crate) fn write(path: &Path, project: &Project) -> Result<(), SaveError> {
     if !within_limits(&project.network) || !project.notes.valid() {
         return Err(SaveError::TooLarge);
     }
+    if !project.notes.links_valid(&project.network) {
+        return Err(SaveError::Io(io::ErrorKind::InvalidData.to_string()));
+    }
     let document = Document {
         format: FORMAT.to_owned(),
         version: VERSION,
@@ -243,7 +249,17 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("rhopper-test-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let path = folder.join("home.rhopper.json");
-        let project = sample();
+        let mut project = sample();
+        project.arrangement.workspace.place(
+            crate::model::Scope::Overview,
+            crate::model::NodeKey::Machine(crate::model::DeviceId(1)),
+            crate::model::Point { x: 300.0, y: 200.0 },
+        );
+        project.arrangement.workspace.place(
+            crate::model::Scope::Machine(crate::model::DeviceId(1)),
+            crate::model::NodeKey::Interface(crate::model::CardId(1)),
+            crate::model::Point { x: 40.0, y: 70.0 },
+        );
         write(&path, &project).unwrap();
         assert_eq!(read(&path), Ok(project));
         write(&path, &Project::default()).unwrap();
@@ -252,21 +268,21 @@ mod tests {
     }
 
     #[test]
-    fn older_projects_migrate_and_saves_are_version_five() {
+    fn older_projects_migrate_and_saves_are_version_seven() {
         let project = sample();
         let mut old: serde_json::Value = serde_json::from_slice(&saved(&project)).unwrap();
         old["project"]["arrangement"]
             .as_object_mut()
             .unwrap()
             .remove("bubbles");
-        for version in 1..=4 {
+        for version in 1..=6 {
             old["version"] = version.into();
             let migrated = parse(&serde_json::to_vec(&old).unwrap()).unwrap();
             assert_eq!(migrated, project);
         }
 
         let written: serde_json::Value = serde_json::from_slice(&saved(&project)).unwrap();
-        assert_eq!(written["version"], 5);
+        assert_eq!(written["version"], 7);
     }
 
     #[test]
@@ -320,6 +336,42 @@ mod tests {
     }
 
     #[test]
+    fn linked_notes_survive_reopening_and_old_notes_remain_unlinked() {
+        let mut project = sample();
+        project.notes.add(10, 20);
+        let id = project.notes.iter().next().unwrap().id;
+        project.notes.edit(id, "Inspect disks");
+        project.notes.link(id, Some(crate::model::DeviceId(1)));
+        let reopened = parse(&saved(&project)).unwrap();
+        assert_eq!(reopened, project);
+        assert_eq!(
+            reopened.notes.iter().next().unwrap().device,
+            Some(crate::model::DeviceId(1))
+        );
+
+        let mut old: serde_json::Value = serde_json::from_slice(&saved(&project)).unwrap();
+        old["version"] = 5.into();
+        old["project"]["notes"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("device");
+        let migrated = parse(&serde_json::to_vec(&old).unwrap()).unwrap();
+        let note = migrated.notes.iter().next().unwrap();
+        assert_eq!(note.device, None);
+        assert_eq!(note.text, "Inspect disks");
+        assert_eq!((note.x, note.y), (10, 20));
+
+        project
+            .notes
+            .link(id, Some(crate::model::DeviceId(999_999)));
+        assert_eq!(parse(&saved(&project)), Err(OpenError::Damaged));
+        assert!(matches!(
+            write(Path::new("unused"), &project),
+            Err(SaveError::Io(_))
+        ));
+    }
+
+    #[test]
     fn detailed_network_map_fixture_uses_the_production_parser() {
         let network = network_map().unwrap().network;
         assert_eq!(network.segments().len(), 3);
@@ -345,7 +397,7 @@ mod tests {
         assert_eq!(parse(b"{\"a\": 1}"), Err(OpenError::NotProject));
         let other = br#"{"format": "other", "version": 1, "project": {}}"#;
         assert_eq!(parse(other), Err(OpenError::NotProject));
-        let newer = br#"{"format": "rhopper", "version": 6, "project": {}}"#;
+        let newer = br#"{"format": "rhopper", "version": 8, "project": {}}"#;
         assert_eq!(parse(newer), Err(OpenError::Newer));
         let empty = br#"{"format": "rhopper", "version": 1, "project": {}}"#;
         assert_eq!(parse(empty), Err(OpenError::Damaged));

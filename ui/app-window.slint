@@ -73,8 +73,9 @@ export component AppWindow inherits Window {
                         horizontal-stretch: 1;
                     }
                     details := DetailsPanel {
-                        preferred-width: root.details-width;
-                        min-width: Theme.panel-min-width;
+                        visible: Bridge.selected-id >= 0;
+                        preferred-width: Bridge.selected-id >= 0 ? root.details-width : 0px;
+                        min-width: Bridge.selected-id >= 0 ? Theme.panel-min-width : 0px;
                         horizontal-stretch: 0;
                         edit-mode: root.edit-mode;
                     }
@@ -90,6 +91,7 @@ export component AppWindow inherits Window {
                 }
                 Splitter {
                     x: details.x - self.width / 2;
+                    visible: Bridge.selected-id >= 0;
                     size <=> root.details-width;
                     pane-width: details.width;
                     min-size: Theme.panel-min-width;

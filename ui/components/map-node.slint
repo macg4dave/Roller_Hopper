@@ -1,141 +1,128 @@
-import { DeviceView, MapSettings } from "../bridge.slint";
+import { Button } from "std-widgets.slint";
+import { Bridge, WorkspacePanel, WorkspaceKind, MapSettings } from "../bridge.slint";
 import { Labels } from "../labels.slint";
 import { Theme } from "../theme.slint";
 import { DeviceIcon } from "device-icon.slint";
+import { ConnectionSocket } from "connection-socket.slint";
 
-// One line of a device's label, centred under it. Its backing hides the line running down from
-// the device, which passes behind the label when several lines are shown.
-component NodeLabel inherits HorizontalLayout {
-    in property <string> text;
-    in property <bool> strong;
-
-    alignment: center;
-    Rectangle {
-        background: Theme.background;
-        border-radius: 3px;
-        HorizontalLayout {
-            padding-left: 3px;
-            padding-right: 3px;
-            Text {
-                text: root.text;
-                font-size: strong ? 12px : 11px;
-                font-weight: strong ? 600 : 400;
-                color: strong ? Theme.text : Theme.text-muted;
-                horizontal-alignment: center;
-                overflow: elide;
-            }
-        }
-    }
-}
-
-// A network card on the topology map, drawn with its device's icon and name, the card's own
-// icon as a badge, and the card's short name and address underneath. Laid out at 100% and scaled with the rest of the map by
-// the canvas; the icon centre is the anchor point.
+// A machine or interface panel. Its sockets always refer to canonical network cards.
 export component MapNode inherits Rectangle {
-    // The card's row (see DeviceView).
-    in property <DeviceView> device;
-    // The map zoom, used only to keep the icon crisp under the canvas's scale transform.
-    in property <float> zoom: 1;
-    in property <bool> selected;
-    out property <length> icon-size: Theme.map-icon;
-    callback clicked;
-    // Pointer movement since the press, while dragging.
-    callback dragged(length, length);
-    // The pointer was let go, whether or not it dragged.
-    callback released;
+    in property <WorkspacePanel> node;
+    in property <int> wire-kind;
+    in property <bool> edit-wires;
+    callback enter;
+    callback moved(length, length);
+    callback finished;
     callback cancelled;
+    width: node.width * 1px;
+    height: node.height * 1px;
+    border-radius: Theme.panel-radius;
+    background: node.kind == WorkspaceKind.exterior ? Theme.accent-soft : Theme.surface;
+    border-width: node.selected ? Theme.space-xs / 2 : Theme.line-width;
+    border-color: node.selected ? Theme.accent : Theme.group-colour(node.colour, Theme.border-strong);
+    opacity: node.dimmed ? Theme.inferred-opacity : 1;
+    accessible-role: groupbox;
+    accessible-label: node.name;
 
-    width: Theme.map-label-width;
-    height: layout.preferred-height;
-    opacity: device.dimmed ? 0.3 : 1;
-    accessible-role: button;
-    accessible-label: Labels.card-of(device.name, device.card-name, device.card-index);
-
-    touch := TouchArea {
-        mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.pointer;
-        clicked => { root.clicked(); }
-        moved => { root.dragged(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
-        pointer-event(event) => {
-            if event.kind == PointerEventKind.up {
-                root.released();
+    Rectangle {
+        x: 0px; y: 0px;
+        width: root.width;
+        height: Theme.workspace-header;
+        background: node.selected ? Theme.accent-soft : Theme.hover;
+        border-radius: Theme.panel-radius;
+        touch := TouchArea {
+            accessible-role: button;
+            accessible-label: @tr("workspace.move", node.name);
+            mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+            clicked => {
+                if node.card >= 0 { Bridge.select-map-card(node.card); }
+                else { Bridge.select(node.device); }
             }
-            if event.kind == PointerEventKind.cancel {
-                root.cancelled();
+            double-clicked => { root.enter(); }
+            moved => { root.moved(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.up { root.finished(); }
+                if event.kind == PointerEventKind.cancel { root.cancelled(); }
+            }
+        }
+        HorizontalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
+            DeviceIcon { icon: node.icon; width: Theme.map-icon; height: self.width; }
+            VerticalLayout {
+                min-width: 0px;
+                horizontal-stretch: 1;
+                Text {
+                    text: node.name;
+                    visible: MapSettings.show-names;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+                Text {
+                    text: Labels.workspace-kind(node.kind);
+                    color: Theme.text-muted;
+                    font-size: Theme.font-small;
+                }
+                if MapSettings.show-roles: Text {
+                    text: node.detail;
+                    color: Theme.text-muted; font-size: Theme.font-small;
+                    overflow: elide;
+                }
+                if MapSettings.show-hostnames && node.hostname != "": Text {
+                    text: node.hostname;
+                    color: Theme.text-muted; font-size: Theme.font-small; overflow: elide;
+                }
+            }
+            if node.kind != WorkspaceKind.interface: Button {
+                icon: @image-url("../icons/chevron-right.svg");
+                colorize-icon: true;
+                accessible-label: @tr("workspace.enter", node.name);
+                clicked => { root.enter(); }
             }
         }
     }
-
-    layout := VerticalLayout {
-        spacing: 3px;
-
-        HorizontalLayout {
-            alignment: center;
-            Rectangle {
-                width: icon-size + 14px;
-                height: self.width;
-                border-radius: self.width / 2;
-                background: selected ? Theme.accent-soft : touch.has-hover ? Theme.hover : transparent;
-                border-width: selected ? 1px : 0;
-                border-color: Theme.accent;
-
-                DeviceIcon {
-                    // SVGs are rasterised at the element's own size, ignoring transforms. Drawing
-                    // at the next power-of-two of the zoom and scaling back keeps icons sharp,
-                    // while the few sizes used stay in Slint's image cache during smooth zooming.
-                    property <float> detail: Math.pow(2, Math.ceil(Math.log(zoom, 2)));
-                    icon: device.icon;
-                    x: (parent.width - icon-size) / 2;
-                    y: (parent.height - icon-size) / 2;
-                    width: icon-size * detail;
-                    height: icon-size * detail;
-                    transform-origin: { x: 0, y: 0 };
-                    transform-scale: 1 / detail;
-                    colorize: Theme.group-colour(device.colour, selected ? Theme.accent : Theme.icon);
-                }
-
-                // The card's own icon (Ethernet, Wi-Fi, 5G…) as a badge in the corner.
-                Rectangle {
-                    width: Theme.map-card-badge;
-                    height: self.width;
-                    x: parent.width - self.width + 2px;
-                    y: parent.height - self.height + 2px;
-                    border-radius: self.width / 2;
-                    background: Theme.surface;
-                    border-width: 1px;
-                    border-color: selected ? Theme.accent : Theme.border-strong;
-
-                    DeviceIcon {
-                        // Sharp under zoom, as for the device icon above.
-                        property <float> detail: Math.pow(2, Math.ceil(Math.log(zoom, 2)));
-                        property <length> size: parent.width - 6px;
-                        icon: device.card-icon.image;
-                        x: (parent.width - size) / 2;
-                        y: (parent.height - size) / 2;
-                        width: size * detail;
-                        height: size * detail;
-                        transform-origin: { x: 0, y: 0 };
-                        transform-scale: 1 / detail;
-                        colorize: selected ? Theme.accent : Theme.icon;
-                    }
-                }
+    for port[i] in node.ports: Rectangle {
+        y: Theme.workspace-header + i * Theme.workspace-port;
+        height: Theme.workspace-port;
+        background: port.pending ? Theme.accent-soft : transparent;
+        Text {
+            x: Theme.space-l;
+            y: 0px;
+            width: parent.width - 2 * Theme.space-l;
+            height: port.segment == "" && (!MapSettings.show-macs || port.mac == "") ? parent.height : parent.height / 2;
+            text: MapSettings.show-addresses && port.address != "" ? @tr("workspace.port-address", port.name, port.address) : port.name;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+            color: Theme.text;
+        }
+        if port.segment != "" || (MapSettings.show-macs && port.mac != ""): Text {
+            x: Theme.space-l;
+            y: parent.height / 2;
+            width: parent.width - 2 * Theme.space-l;
+            height: parent.height / 2;
+            text: port.segment == "" ? port.mac : MapSettings.show-macs && port.mac != "" ? @tr("workspace.port-address", port.segment, port.mac) : port.segment;
+            font-size: Theme.font-small;
+            color: Theme.text-muted;
+            overflow: elide;
+        }
+        TouchArea {
+            accessible-role: button;
+            accessible-label: @tr("workspace.inspect-port", port.name);
+            accessible-description: Labels.interface-kind(port.kind);
+            clicked => { Bridge.select-card(port.card); }
+        }
+        for right in 2: ConnectionSocket {
+            x: right == 0 ? -self.width / 2 : parent.width - self.width / 2;
+            y: (parent.height - self.height) / 2;
+            name: port.name;
+            pending: port.pending;
+            activated => {
+                    if root.edit-wires { Bridge.workspace-socket(port.card, root.wire-kind); }
+                    else { Bridge.select-map-card(port.card); }
             }
         }
-
-        // What the View menu turns on, in the order of the details panel.
-        if MapSettings.show-names: NodeLabel {
-            text: Labels.device-name(device.name);
-            strong: true;
-        }
-        // The card, with its address when addresses are shown.
-        NodeLabel {
-            text: MapSettings.show-addresses ? Labels.card-label(device.card-name, device.card-index, Labels.address(device.ip, device.dhcp)) : Labels.card-short(device.card-name, device.card-index);
-        }
-        // Its kind and state, once the user has given either.
-        if Labels.interface(device.interface-kind, device.interface-state) != "": NodeLabel {
-            text: Labels.interface(device.interface-kind, device.interface-state);
-        }
-        if MapSettings.show-roles: NodeLabel { text: device.role; }
-        if MapSettings.show-macs && device.mac != "": NodeLabel { text: device.mac; }
-        if MapSettings.show-hostnames && device.hostname != "": NodeLabel { text: device.hostname; }
     }
 }

@@ -12,6 +12,69 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 # Window and header
+msgid "workspace.machine"
+msgstr "Machine · open to explore"
+
+msgid "workspace.interface"
+msgstr "Internal interface"
+
+msgid "workspace.exterior"
+msgstr "Exterior connection · open destination"
+
+msgid "workspace.enter"
+msgstr "Explore {}"
+
+msgid "workspace.move"
+msgstr "Move or select {}"
+
+msgid "workspace.enter-bubble"
+msgstr "Explore bubble"
+
+msgid "workspace.overview"
+msgstr "Overview"
+
+msgid "workspace.interior"
+msgstr "Inside {}"
+
+msgid "workspace.empty"
+msgstr "This workspace has no recorded contents yet. Add interfaces or assign a VM to this host in the editor."
+
+msgid "workspace.port-address"
+msgstr "{} · {}"
+
+msgid "workspace.inspect-port"
+msgstr "Inspect interface {}"
+
+msgid "workspace.socket"
+msgstr "Connection socket for {}"
+
+msgid "workspace.edit-wires"
+msgstr "Connect sockets"
+
+msgid "workspace.wire-kind"
+msgstr "Connection kind"
+
+msgid "workspace.invalid-wire"
+msgstr "These endpoints cannot use that connection. Choose another socket or connection kind."
+
+msgid "workspace.choose-target"
+msgstr "Select the destination socket."
+
+msgid "workspace.choose-source"
+msgstr "Select the source socket, then the destination."
+
+msgid "workspace.cancel-wire"
+msgstr "Cancel connection"
+
+msgid "map-note.link"
+msgstr "Link selected device"
+
+msgid "map-note.unlink"
+msgstr "Unlink device"
+
+msgid "map-note.device"
+msgstr "Device: {}"
+
 msgid "app.title"
 msgstr "Network Mapper"
 
@@ -1530,9 +1593,6 @@ msgstr "Note text"
 
 msgid "map.undo-edit"
 msgstr "Undo map edit"
-
-msgid "map.reconnect"
-msgstr "Reconnect on drop"
 
 msgid "map.arrange"
 msgstr "Arrange automatically"

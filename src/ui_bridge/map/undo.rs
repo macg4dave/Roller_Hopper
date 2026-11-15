@@ -30,6 +30,7 @@ impl AppState {
 
     pub(in crate::ui_bridge) fn can_undo_map_edit(&self) -> bool {
         self.dragging.is_none()
+            && self.navigation.gesture.is_none()
             && self.bubble_gesture.is_none()
             && self.map_undo.as_ref().is_some_and(|undo| {
                 self.network == undo.after_network && self.arrangement == undo.after_arrangement

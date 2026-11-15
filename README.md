@@ -62,20 +62,29 @@ The models under `tools/a.i.testmodels/` are development assets for the GPU smok
 
 ## Arranging the map
 
-Drag a card on the map, or from the device list onto the map, to place it freely. Moving it
-keeps its existing connections and leaves the other cards in place. Positions are saved in the
-project and retained when switching pages. Use **Arrange automatically** to return ungrouped
-cards to the tree layout, or **Undo map edit** to undo the latest move or arrangement.
+The overview shows machine panels with interface sockets, inside rounded bubble groups where
+membership has been assigned. Guests stay inside their host. Use a panel's arrow or double-click
+its header to explore a machine: its VMs and interfaces appear inside a boundary, and connected
+resources outside it appear as blue exterior nodes. Open an exterior node to explore its machine.
+Sockets on the outline mark where those wires cross the workspace boundary and select the same
+underlying interfaces as the sockets on the panels.
+Use the breadcrumb buttons at the top to return; each view remembers its camera and selection.
 
-Enable **Reconnect on drop** when you want dragging to change connections: dropping near a
-trunk joins it, and dropping away from every trunk disconnects the card. Disable it to return
-to placement. Changing modes cancels an unfinished drag. Undo is one step, is not saved in the
-project, and becomes unavailable after another network edit.
+Drag a panel's header, or a card from the device list onto its visible workspace, to place it
+freely. Moving a panel keeps its connections and leaves other panels in place. Each workspace
+has independent positions saved in the project. **Arrange automatically** arranges the current
+view while preserving overview bubble members. **Undo map edit** restores the latest placement,
+arrangement or connection edit. Undo is one step, is not saved, and is guarded against later edits.
 
-To organise machines spatially, enter a name in **New bubble group name** and click **Add bubble
-group**. Select a device, then use **Move selected here** inside a bubble to bring all its cards
-into that group. **Move selected out** places them beside it. Membership is explicit: dragging
-an individual card keeps its membership, and the bubble expands to contain it.
+To change connections deliberately, enable **Connect sockets**, choose a connection kind, then
+select the source and destination sockets. Invalid endpoints leave the network unchanged. Cable,
+virtual, bridge and routed links have different colours; selecting a socket highlights its links.
+Interface rows show recorded VLAN membership. Creating a wire never runs a command.
+
+To organise machines spatially, click **Add bubble group** and enter a name. Select a device,
+then use **Move selected here** inside a bubble. **Move selected out** removes membership.
+Membership is explicit: dragging a panel keeps it, and the bubble expands to contain the panel.
+**Explore bubble** opens its members and exterior connections in their own workspace.
 
 Drag the bubble's upper-left grip to move it with all its members; use the lower-right grip to
 resize it. The frame cannot shrink over its devices. Edit its name or colour in the header.
@@ -84,8 +93,20 @@ the existing group editor; bubble membership is independent of roles and VM host
 resizes and membership changes support **Undo map edit**. Automatic arrangement preserves bubbles
 and their members' positions.
 
-Project saves now use format version 5. Versions 1–4 still open; earlier app versions cannot
-open a version 5 save.
+Select a device or one of its cards, then use **Link selected device** on a canvas note to
+attach it to that machine. The note's device button selects the machine again; the unlink
+button makes the note free-standing. Renaming the device updates the button. Removing the
+device preserves the note's text and placement and clears its link.
+Notes created inside a machine link to it automatically. Machine and bubble views show their
+linked notes; the overview retains access to every note. Select a member before adding a note
+inside a bubble.
+
+Project saves now use format version 7. Versions 1–6 still open; earlier app versions cannot
+open a version 7 save. Old saved card positions seed machine-panel placement where available.
+
+Private-project projection acceptance can be run separately with
+`cargo test local_private_workspace_projects -- --ignored`; its aggregate result stays under
+the ignored `site/` folder.
 
 ## Icons
 

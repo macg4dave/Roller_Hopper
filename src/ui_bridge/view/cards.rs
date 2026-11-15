@@ -10,7 +10,7 @@ use crate::ui_bridge::convert;
 use crate::ui_bridge::icons::Icons;
 
 /// Where `card` sits among its device's cards, from 0, for its placeholder name.
-fn index_of(device: &Device, card: CardId) -> i32 {
+pub(in crate::ui_bridge) fn index_of(device: &Device, card: CardId) -> i32 {
     let at = device.cards.iter().position(|c| c.id == card);
     at.and_then(|at| i32::try_from(at).ok()).unwrap_or_default()
 }

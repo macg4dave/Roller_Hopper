@@ -28,6 +28,7 @@ impl AppState {
         let arrangement = self.arrangement.clone();
         edit(self);
         self.lay_out_at_rest();
+        self.arrangement.fit_workspace_bubbles(&self.network);
         self.remember_map_edit(network, arrangement);
     }
 
@@ -47,6 +48,7 @@ impl AppState {
         }
         self.edit_bubbles(|st| {
             if let Some(group) = st.network.add_group(name) {
+                st.freeze_overview();
                 st.arrangement.add_bubble(group, origin);
             }
         });
@@ -56,21 +58,25 @@ impl AppState {
         let (Some(group), Some(device)) = (self.bubble_group(index), self.selected_device()) else {
             return;
         };
-        if !join
-            && !self
-                .arrangement
-                .bubbles()
-                .iter()
-                .any(|b| b.group == group && b.members.contains(&device))
-        {
+        let belongs = self
+            .arrangement
+            .bubbles()
+            .iter()
+            .any(|b| b.group == group && b.members.contains(&device));
+        if belongs == join {
             return;
         }
         self.edit_bubbles(|st| {
+            st.freeze_overview();
             st.arrangement.set_bubble_member(
                 &st.network,
                 &mut st.positions,
                 device,
                 join.then_some(group),
+            );
+            st.arrangement.workspace.remove(
+                crate::model::Scope::Overview,
+                crate::model::NodeKey::Machine(device),
             );
         });
     }
@@ -82,15 +88,48 @@ impl AppState {
         if self.bubble_gesture.is_none() {
             self.cancel_drag();
             self.bubble_gesture = Some(self.arrangement.clone());
+            self.freeze_overview();
         }
         if resize {
-            self.arrangement
-                .resize_bubble(&self.network, &self.positions, group, at);
+            self.arrangement.resize_bubble(&self.network, group, at);
         } else {
+            let scene = self
+                .network
+                .workspace_scene(crate::model::Scope::Overview, &self.arrangement);
+            let previous = self
+                .arrangement
+                .bubbles()
+                .iter()
+                .find(|bubble| bubble.group == group)
+                .cloned();
             self.arrangement
                 .move_bubble(&self.network, &mut self.positions, group, at);
+            if let Some(previous) = previous {
+                let moved = self
+                    .arrangement
+                    .bubbles()
+                    .iter()
+                    .find(|bubble| bubble.group == group);
+                if moved.is_some_and(|bubble| bubble.origin == at) {
+                    for node in scene
+                        .nodes
+                        .iter()
+                        .filter(|node| previous.members.contains(&node.device))
+                    {
+                        self.arrangement.workspace.place(
+                            crate::model::Scope::Overview,
+                            node.key,
+                            Point {
+                                x: node.position.x + at.x - previous.origin.x,
+                                y: node.position.y + at.y - previous.origin.y,
+                            },
+                        );
+                    }
+                }
+            }
         }
         self.lay_out_at_rest();
+        self.arrangement.fit_workspace_bubbles(&self.network);
     }
 
     fn finish_bubble_gesture(&mut self) {
@@ -103,6 +142,19 @@ impl AppState {
         if let Some(arrangement) = self.bubble_gesture.take() {
             self.arrangement = arrangement;
             self.lay_out_at_rest();
+        }
+    }
+
+    fn freeze_overview(&mut self) {
+        let scene = self
+            .network
+            .workspace_scene(crate::model::Scope::Overview, &self.arrangement);
+        for node in scene.nodes {
+            self.arrangement.workspace.place(
+                crate::model::Scope::Overview,
+                node.key,
+                node.position,
+            );
         }
     }
 }

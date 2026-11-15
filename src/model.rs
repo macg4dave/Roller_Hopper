@@ -13,6 +13,7 @@ mod probe_log;
 mod roles;
 mod services;
 mod snap;
+mod workspace;
 
 use std::collections::HashSet;
 
@@ -64,4 +65,7 @@ pub(crate) use probe_log::{ProbeProtocol, ProbeRecord};
 pub(crate) use services::{ServiceProtocol, ServiceSource, Services};
 pub(crate) use snap::{Snap, SnapKind, snap_target};
 
-pub(crate) use notes::{NOTE_HEIGHT, NOTE_WIDTH, NoteId, Notes};
+pub(crate) use notes::{NOTE_HEIGHT, NOTE_WIDTH, Note, NoteId, Notes};
+pub(crate) use workspace::{
+    Camera, NodeKey, Scope, WorkspaceEdge, WorkspaceLayout, WorkspaceNode, WorkspaceScene,
+};

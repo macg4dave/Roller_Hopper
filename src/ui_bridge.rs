@@ -19,6 +19,7 @@ mod map;
 mod notes;
 mod project;
 mod view;
+mod workspace;
 
 pub(crate) use convert::target_error;
 pub(crate) use discovery::Running;
@@ -54,6 +55,7 @@ enum Selection {
 
 /// Everything the window shows, owned by `main` and shared with the callbacks.
 pub(crate) struct AppState {
+    navigation: workspace::Navigation,
     network: Network,
     notes: crate::model::Notes,
     /// Where the layout puts each card, and the dragged one at the pointer.
@@ -114,6 +116,7 @@ impl AppState {
     /// The window's state for `project`, opened from `file`, with nothing changed yet.
     pub(crate) fn with_project(mut project: Project, file: Option<PathBuf>) -> Self {
         project.arrangement.retain(&project.network);
+        project.arrangement.fit_workspace_bubbles(&project.network);
         let positions = tree_layout(&project.network, &project.arrangement);
         let saved = project.clone();
         let Project {
@@ -122,6 +125,7 @@ impl AppState {
             notes,
         } = project;
         Self {
+            navigation: workspace::Navigation::default(),
             network,
             notes,
             motion: Motion::new(positions.clone()),
@@ -228,6 +232,7 @@ pub(crate) fn connect(
     map::connect(ui, state);
     bubbles::connect(ui, state);
     notes::connect(ui, state);
+    workspace::connect(ui, state);
     discovery::connect(ui, state);
     ai_import::connect(ui, state, worker, ai_events);
     project::connect(ui, state);
@@ -252,6 +257,7 @@ fn handler<A>(
 fn update(ui: &Weak<AppWindow>, state: &RefCell<AppState>, change: impl FnOnce(&mut AppState)) {
     let Some(ui) = ui.upgrade() else { return };
     change(&mut state.borrow_mut());
+    state.borrow_mut().validate_workspace();
     view::push(&ui, &state.borrow());
 }
 

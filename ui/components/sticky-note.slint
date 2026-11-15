@@ -52,6 +52,25 @@ export component StickyNote inherits Rectangle {
                 clicked => { Bridge.delete-map-note(note.id); }
             }
         }
+        if note.device-id >= 0: HorizontalLayout {
+            spacing: Theme.space-xs;
+            Button {
+                horizontal-stretch: 1;
+                text: @tr("map-note.device", note.device-name);
+                clicked => { Bridge.select(note.device-id); }
+            }
+            Button {
+                icon: @image-url("../icons/close.svg");
+                colorize-icon: true;
+                accessible-label: @tr("map-note.unlink");
+                clicked => { Bridge.link-map-note(note.id, false); }
+            }
+        }
+        if note.device-id < 0: Button {
+            text: @tr("map-note.link");
+            enabled: Bridge.selected-id >= 0;
+            clicked => { Bridge.link-map-note(note.id, true); }
+        }
         TextEdit {
             vertical-stretch: 1;
             init => { if note.text == "" { self.focus(); } }

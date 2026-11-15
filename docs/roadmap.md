@@ -15,7 +15,8 @@ should feel like moving through one continuous map, with a clear way back to the
 
 Work from the easier interaction changes toward the more demanding navigation and insight
 features. The order is a starting point, not a fixed delivery schedule; revise it as prototypes
-show what works. Stage 1 has an implementation status below; stages 2–8 remain proposed.
+show what works. Stages 1–5 now have native interaction foundations; later work remains proposed
+except for device-linked notes in stage 6. These foundations still need wider usability feedback.
 
 Start with look and feel. Sample data and manually arranged examples are enough to test an
 interaction before connecting it to live discovery or other background systems. A clunky but
@@ -57,6 +58,10 @@ operation should be undoable, and reopening must preserve the result. Do not emb
 
 ## 2. Introduce bubble groups
 
+**Implemented foundation, 15 November 2026:** rounded bubble frames support explicit membership,
+moving, resizing and undo. Explore bubble opens a scoped node workspace with exterior connections.
+Overview arrangement preserves bubble members; moving a panel expands its containing frame.
+
 Give related machines a visible shared space so the overview communicates structure at a glance.
 
 - Create, name, move, and resize groups around related devices.
@@ -71,6 +76,11 @@ Keep group membership distinct from machine containment; moving a group must pre
 positions relative to it and keep external links attached. Reuse existing group and arrangement data.
 
 ## 3. Explore inside a machine
+
+**Implemented foundation, 15 November 2026:** the canvas now draws machine panels and interface
+sockets. Opening a host reveals its recorded guests and interfaces inside a distinct machine
+boundary. Opening a guest explores the same canonical inventory, with no copied machines.
+Per-workspace placement is saved in format version 7; versions 1–6 remain readable.
 
 Treat a machine as somewhere to explore, with its own contents and relationships.
 
@@ -88,6 +98,12 @@ a manually described host and guest; preserve entity IDs and each view's positio
 
 ## 4. Follow connections across levels
 
+**Implemented foundation, 15 November 2026:** collapsed machine sockets and interior/exterior
+nodes retain canonical card IDs and relationships. Exterior nodes open the connected machine.
+Visible boundary sockets select those same interfaces where a wire crosses the workspace outline.
+Interface rows display VLAN membership. Explicit socket editing validates endpoint types and
+supports undo; moving nodes never rewires them and graph edits never execute an operation.
+
 Show how internal resources connect to the surrounding infrastructure.
 
 - Give group and machine boundaries visible connection points for interfaces or network links.
@@ -103,6 +119,10 @@ segment and relationship model needs them. Reject incompatible endpoints without
 keep discovered neighbour evidence separate from user-confirmed links. Drawing a wire never runs an action.
 
 ## 5. Make navigation continuous
+
+**Implemented navigation foundation, 15 November 2026:** overview, bubble and machine workspaces
+share one canvas. Breadcrumbs return through the navigation path and restore camera and selection;
+placements remain independent per scope. Progressive zoom transitions remain a visual refinement.
 
 Bring the views together into a fluid journey through the infrastructure.
 
@@ -132,6 +152,12 @@ and relevant notes from the map. Begin with recorded relationships; richer analy
 **Knowledge milestone (M1, M2, M10):** extend existing notes with entity links, canonical runbook
 documents, revisions and separate operational journal entries. Demonstrate editing a linked note,
 reopening it and inspecting its previous revision without losing its device link.
+
+**Started, 15 November 2026:** canvas notes can link to a canonical device independently of
+its network cards. The note selects its device, follows renames, supports unlinking and retains
+its text and placement when the device is removed. Version 6 saves preserve links; versions
+1–5 remain readable with existing notes unlinked. This is an independently written native
+increment; canonical documents, revisions and journals remain proposed.
 
 **Evidence milestone (M3, M4):** retain observation source, first/last seen and stale or conflicting
 evidence. Repeated discovery must not silently overwrite a manually confirmed relationship.

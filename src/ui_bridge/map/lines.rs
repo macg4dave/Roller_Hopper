@@ -83,7 +83,10 @@ pub(super) fn lines(
 }
 
 /// The style a line is drawn in: a cable in its group's, other joins each in one of their own.
-fn relationship_style(relationship: RelationshipKind, grouped: LineStyle) -> LineStyle {
+pub(in crate::ui_bridge) fn relationship_style(
+    relationship: RelationshipKind,
+    grouped: LineStyle,
+) -> LineStyle {
     match relationship {
         RelationshipKind::Physical => grouped,
         RelationshipKind::VirtualPeer => LineStyle::Dashed,
@@ -152,7 +155,7 @@ pub(super) fn relationship_samples(links: &[Connection]) -> Vec<ui::LineSet> {
 }
 
 /// A polyline through `points` in the given style.
-fn path(style: LineStyle, points: &[Point]) -> String {
+pub(in crate::ui_bridge) fn path(style: LineStyle, points: &[Point]) -> String {
     match style {
         LineStyle::Solid | LineStyle::Thick => solid(points),
         LineStyle::Dashed => dashed(points, &[6.0, 4.0]),
