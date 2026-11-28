@@ -90,3 +90,11 @@ Gate:      fmt ✓/✗ · clippy ✓/✗ · test ✓/✗ (n passed) · build ✓
 Notes:     decisions made, limitations, follow-ups noticed but not done
 Next:      only if unfinished — what remains, and where
 ```
+
+## Risk-based verification and review evidence
+
+Retain the complete existing quality gate, including default CUDA, and private site-data rules. These tiers supplement existing checks; they never waive a required gate or expand authorisation.
+
+Tier 0: review documentation and links plus the existing gate. Tier 1: add focused unit/regression tests and run the gate. Tier 2: exercise the full map/discovery/Slint workflow, including save/reopen, validation and failures, using synthetic fixtures and relevant private data under the existing rules. Tier 3: real network, GPU/model or persistence changes require matching authorised test environments, representative workloads and baseline/candidate safety/performance evidence; scan only authorised networks, keep private data out of tracked files.
+
+Before implementation, check relevant open issues/PRs when GitHub is available; disclose if unavailable. Keep one logical change per PR; around 400 changed lines is a review signal, not a hard limit. Explain larger reviewable stages first. Review the complete diff, not just green checks. A bug fix needs a regression test that fails before the fix where feasible, and new behaviour needs evidence through its actual entry point. Report source identity, environment, commands, actual pass/fail/ignored/skipped counts where available, missing checks, measured regressions or not measured, and a readiness verdict; never treat skipped or unrun tests as coverage. Disclose the AI tool/model and role. Record durable technical decisions in the existing relevant project documentation, with evidence and rationale; respect all existing privacy and report-retention rules. Do not invent results or claim readiness while required evidence is missing.
